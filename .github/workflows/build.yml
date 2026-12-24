@@ -1,5 +1,5 @@
 
-name: JAFAR AI Android Builder
+name: JAFAR AI APK Builder
 
 on:
   workflow_dispatch:
@@ -20,20 +20,33 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find Android Project
+      - name: Extract ZIP
+        run: |
+          mkdir extracted
+          find . -maxdepth 1 -iname "*.zip" -print -exec unzip -o {} -d extracted \;
+
+      - name: Find Gradle Project
         id: project
         run: |
-          echo "Searching for Gradle project..."
-          find . -type f \( -name settings.gradle -o -name settings.gradle.kts \)
-          ROOT=$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          ROOT=$(find extracted -type f \( \
+            -name settings.gradle -o \
+            -name settings.gradle.kts \
+          \) | head -n 1)
+
           if [ -z "$ROOT" ]; then
-            echo "ERROR: No Gradle project found"
-            find . -maxdepth 5 -type f
+            echo "No Gradle settings file found."
+            find extracted -maxdepth 6 -type f
             exit 1
           fi
+
           DIR=$(dirname "$ROOT")
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
-          echo "Project found: $DIR"
+          echo "Found project: $DIR"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build APK
         run: |
@@ -43,5 +56,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: JAFAR-AI-APK
-          path: "**/build/outputs/apk/debug/*.apk"
+          path: extracted/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error

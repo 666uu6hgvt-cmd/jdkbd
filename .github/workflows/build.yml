@@ -1,21 +1,47 @@
 
-name: Inspect JAFAR AI
+name: JAFAR AI Android Builder
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 jobs:
-  inspect:
+  build:
     runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: List all files
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Find Android Project
+        id: project
         run: |
-          echo "=== ROOT FILES ==="
-          ls -la
-          echo "=== PROJECT FILES ==="
-          find . -maxdepth 6 -type f | sort
-          echo "=== GRADLE FILES ==="
-          find . -type f \( -name "settings.gradle*" -o -name "build.gradle*" -o -name "gradlew" \)
+          echo "Searching for Gradle project..."
+          find . -type f \( -name settings.gradle -o -name settings.gradle.kts \)
+          ROOT=$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
+          if [ -z "$ROOT" ]; then
+            echo "ERROR: No Gradle project found"
+            find . -maxdepth 5 -type f
+            exit 1
+          fi
+          DIR=$(dirname "$ROOT")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "Project found: $DIR"
+
+      - name: Build APK
+        run: |
+          gradle -p "${{ steps.project.outputs.dir }}" assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JAFAR-AI-APK
+          path: "**/build/outputs/apk/debug/*.apk"
+          if-no-files-found: error
